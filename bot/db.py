@@ -25,7 +25,7 @@ async def get_db_connection():
         return conn
     except Exception as e:
         logger.error(f"Ошибка при подключении к базе данных: {e}")
-        return None
+        raise
 
 async def create_table():
     """Функция для создания таблицы задач в базе данных."""
@@ -43,6 +43,7 @@ async def create_table():
             logger.info("Таблица 'tasks' успешно создана или уже существует.")
         except Exception as e:
             logger.error(f"Ошибка при создании таблицы: {e}")
+            raise
         finally:
             await conn.close()
             logger.info("Соединение с базой данных закрыто.")
@@ -61,6 +62,7 @@ async def create_task(user_id, text, due_date):
             return task_id
         except Exception as e:
             logger.error(f"Ошибка при создании задачи: {e}")
+            raise
         finally:
             await conn.close()
             logger.info("Соединение с базой данных закрыто.")
@@ -77,7 +79,7 @@ async def get_tasks(user_id):
             return rows
         except Exception as e:
             logger.error(f"Ошибка при получении задач: {e}")
-            return []
+            raise
         finally:
             await conn.close()
             logger.info("Соединение с базой данных закрыто.")
@@ -93,6 +95,7 @@ async def delete_task(task_id):
             logger.info(f"Задача с ID {task_id} удалена.")
         except Exception as e:
             logger.error(f"Ошибка при удалении задачи: {e}")
+            raise
         finally:
             await conn.close()
             logger.info("Соединение с базой данных закрыто.")
@@ -110,6 +113,7 @@ async def update_task(task_id, new_text, new_due_date):
             logger.info(f"Задача с ID {task_id} обновлена.")
         except Exception as e:
             logger.error(f"Ошибка при обновлении задачи: {e}")
+            raise
         finally:
             await conn.close()
             logger.info("Соединение с базой данных закрыто.")

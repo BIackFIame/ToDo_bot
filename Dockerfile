@@ -1,5 +1,5 @@
 # Stage 1: Build
-FROM python:3.9-slim AS builder
+FROM python:3.11-slim AS builder
 
 WORKDIR /app
 
@@ -8,7 +8,7 @@ COPY requirements.txt ./
 RUN pip install --user --no-cache-dir -r requirements.txt
 
 # Stage 2: Run
-FROM python:3.9-slim
+FROM python:3.11-slim
 
 WORKDIR /app
 
@@ -20,4 +20,4 @@ ENV PATH=/root/.local/bin:$PATH
 COPY . /app
 
 # Запуск бота
-CMD ["python", "bot/bot.py"]
+CMD ["python", "-m", "bot.bot"]

@@ -1,14 +1,16 @@
-version: '3.8'
 
 services:
   db:
     image: postgres:13
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
     environment:
       POSTGRES_USER: user
       POSTGRES_PASSWORD: password
       POSTGRES_DB: database
-    ports:
-      - "5433:5432"  # Привязка внутреннего порта 5432 к хостовому порту 5433, чтобы избежать конфликта
     networks:
       - app-network
 
@@ -16,9 +18,10 @@ services:
     build: .
     environment:
       TELEGRAM_TOKEN: ${TELEGRAM_TOKEN}
-      DATABASE_URL: ${DATABASE_URL}
+      DATABASE_URL: ${DATABASE_URL:-postgresql://user:password@db:5432/database}
     depends_on:
-      - db
+      db:
+        condition: service_healthy
     networks:
       - app-network
 
