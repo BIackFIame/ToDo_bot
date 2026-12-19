@@ -16,7 +16,7 @@ from telegram.ext import (
     filters
 )
 from dotenv import load_dotenv
-from db import create_task, get_tasks, create_table, delete_task, update_task
+from .db import create_task, get_tasks, create_table, delete_task, update_task
 from dateutil.relativedelta import relativedelta
 
 # Загрузка переменных окружения
@@ -40,7 +40,6 @@ logger = logging.getLogger(__name__)
 
 # Инициализация асинхронного планировщика (AsyncIO Scheduler)
 scheduler = AsyncIOScheduler()
-scheduler.start()
 
 # Состояния для ConversationHandler при редактировании задачи
 EDIT_TASK_ID, EDIT_TASK_TEXT, EDIT_TASK_DUE_DATE = range(3)
@@ -78,7 +77,7 @@ async def help_command(update: Update, context: CallbackContext):
         "/help - Помощь\n"
         "/add - Добавление задачи\n"
         "/tasks - Показать все задачи\n"
-        "/edit - Редактировать задачу\n"
+        "Редактирование — кнопка под задачей в /tasks\n"
         "/delete - Удалить задачу\n\n"
         "Добавление задачи:\n"
         "Например:\n"
@@ -255,7 +254,8 @@ async def delete_task_command(update: Update, context: CallbackContext):
             return
 
         await delete_task(task_id)
-        scheduler.remove_job(str(task_id))
+        if scheduler.get_job(str(task_id)):
+            scheduler.remove_job(str(task_id))
         logger.info(f"Задача с ID {task_id} удалена.")
 
         await update.message.reply_text(f"Задача {task_id} удалена.")
@@ -343,6 +343,10 @@ async def task_callback(update: Update, context: CallbackContext):
 
     if data.startswith('edit_'):
         task_id = int(data.split('_')[1])
+        tasks = await get_tasks(update.effective_user.id)
+        if not any(task[0] == task_id for task in tasks):
+            await query.edit_message_text("Задача не найдена.")
+            return ConversationHandler.END
         context.user_data['edit_task_id'] = task_id
         await query.edit_message_text(text="Введите новый текст задачи:")
         return EDIT_TASK_TEXT
@@ -370,13 +374,14 @@ async def error_handler(update: object, context: CallbackContext):
         await update.effective_message.reply_text("Произошла ошибка. Пожалуйста, попробуйте позже.")
 
 # Функция запуска бота
-async def startup():
+async def startup(app: Application):
     """Функция, выполняемая при старте бота."""
     await create_table()
+    scheduler.start()
     logger.info("База данных инициализирована.")
 
 # Инициализация бота
-application = Application.builder().token(TELEGRAM_TOKEN).build()
+application = Application.builder().token(TELEGRAM_TOKEN).post_init(startup).build()
 
 # Регистрация обработчиков команд
 application.add_handler(CommandHandler("start", start))
@@ -386,11 +391,14 @@ application.add_handler(CommandHandler("tasks", show_tasks_command))
 application.add_handler(CommandHandler("delete", delete_task_command))
 
 # Регистрация обработчика callback query для inline клавиатуры
-application.add_handler(CallbackQueryHandler(main_menu_callback))
+application.add_handler(CallbackQueryHandler(main_menu_callback, pattern=r'^(add_task|view_tasks|delete_task|help)$'))
 
 # Регистрация ConversationHandler для редактирования задачи через кнопку меню
 edit_task_conv = ConversationHandler(
-    entry_points=[CallbackQueryHandler(main_menu_callback, pattern='^edit_task$')],
+    entry_points=[
+        CallbackQueryHandler(main_menu_callback, pattern='^edit_task$'),
+        CallbackQueryHandler(task_callback, pattern=r'^edit_[0-9]+$'),
+    ],
     states={
         EDIT_TASK_ID: [MessageHandler(filters.TEXT & ~filters.COMMAND, edit_task_id)],
         EDIT_TASK_TEXT: [MessageHandler(filters.TEXT & ~filters.COMMAND, edit_task_text)],
@@ -403,16 +411,10 @@ application.add_handler(edit_task_conv)
 
 
 # Регистрация обработчика редактирования и удаления конкретных задач
-application.add_handler(CallbackQueryHandler(task_callback, pattern='^(edit_|delete_)'))
+application.add_handler(CallbackQueryHandler(task_callback, pattern=r'^delete_[0-9]+$'))
 
 # Регистрация обработчика ошибок
 application.add_error_handler(error_handler)
-
-# Регистрация и запуск функции startup при старте бота
-async def on_startup(application: Application):
-    await startup()
-
-application.job_queue.run_once(on_startup, when=0)
 
 # Основной запуск приложения
 if __name__ == '__main__':
